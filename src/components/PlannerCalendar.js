@@ -310,12 +310,18 @@ export default function PlannerCalendar({
                       : `${forecast?.temperature ?? manualTemp}° · ${forecast ? "Forecast" : "Preview"}`
                     : reference
                       ? "Choose a different inspiration"
-                      : "Fifth occurrence · choose a look"}
+                      : "No default inspiration · choose a look"}
                 </span>
                 {look && (
                   <span className="assignment-state">
-                    {saved ? "Planned" : reference?.date ? "Your added date" : "Matrix default"} · Option{" "}
-                    {look.option || 1}
+                    {saved
+                      ? "Planned"
+                      : reference?.date === date
+                        ? "Your added date"
+                        : reference?.week
+                          ? "Matrix default"
+                          : "Month-end default"}{" "}
+                    · Option {look.option || 1}
                     {repeats.includes(date) ? " · Repeated character" : ""}
                   </span>
                 )}
@@ -332,9 +338,9 @@ export default function PlannerCalendar({
                   )}
                 {currentView === "day" && reference && (
                   <p className="matrix-day-reference">
-                    {reference.week}
-                    {["st", "nd", "rd", "th"][reference.week - 1]}{" "}
-                    {reference.day} · {reference.name}
+                    {reference.week
+                      ? `${reference.week}${["st", "nd", "rd", "th"][reference.week - 1]} ${reference.day} · ${reference.name}`
+                      : `${reference.date === date ? "Added date" : "Month end"} · ${reference.name}`}
                   </p>
                 )}
                 {currentView === "day" && look && (

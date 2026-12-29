@@ -813,8 +813,9 @@ export default function Home() {
                       <div className="eyebrow">YOUR LOOK FOR TODAY</div>
                       <h2>A fresh inspiration awaits.</h2>
                       <p>
-                        Your matrix has no fifth-occurrence assignment for
-                        today. Pick a character to make this extra day your own.
+                        This date has no default inspiration, or its character
+                        is already scheduled elsewhere this month. Pick a look
+                        to make the day your own.
                       </p>
                       <button
                         className="btn dark"
@@ -1162,8 +1163,9 @@ export default function Home() {
                   </button>
                 </div>
                 <p className="muted">
-                  Your original 4-week inspiration rotation and your added calendar dates.
-                  Turn any reference into a new casual look.
+                  Your original 4-week inspiration rotation, month-end character
+                  defaults, and any added calendar dates. Turn any reference
+                  into a new casual look.
                 </p>
                 <div className="matrix-grid">
                   {[...matrix, ...calendarAdditions].map((m, i) => (
