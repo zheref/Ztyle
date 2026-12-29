@@ -59,6 +59,11 @@ const modes = {
   gym: { label: "Gym session", Icon: Dumbbell },
 };
 const initialDate = "2026-10-18";
+const monthEndLabels = {
+  "addition-itachi": "Every month · 29",
+  "addition-david": "Every month · 30",
+  "addition-soshiro": "Every month · 31",
+};
 function Badge({ variant }) {
   const m = modes[variant] || modes.cold;
   return (
@@ -1178,7 +1183,9 @@ export default function Home() {
                       }}
                     >
                       <span>
-                        {m.date || `W${m.week} · ${m.day}`}
+                        {monthEndLabels[m.rotationId] ||
+                          m.date ||
+                          `W${m.week} · ${m.day}`}
                       </span>
                       <b>{m.name}</b>
                       <ArrowUpRight size={16} />

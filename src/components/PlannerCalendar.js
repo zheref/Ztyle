@@ -182,8 +182,10 @@ export default function PlannerCalendar({
             <p>
               <b>Your Drive matrix sets the character.</b> Each date uses its
               first, second, third, or fourth weekday occurrence. Weather and
-              gym mode change the outfit, never the inspiration. Your added
-              calendar dates fill extra days; other fifth occurrences stay open.
+              gym mode change the outfit, never the inspiration. Days 29, 30
+              and 31 of every month default to Itachi Uchiha, David Martinez
+              and Soshiro Hoshina. Exact added calendar dates and saved manual
+              selections take precedence.
             </p>
           </div>
           {repeats.length > 0 && (
