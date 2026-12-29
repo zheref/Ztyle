@@ -28,8 +28,12 @@ const base = required('BASE_SHA', /^[0-9a-f]{40}$/);
 const prNumber = required('PR_NUMBER', /^[1-9][0-9]*$/);
 const runId = required('GITHUB_RUN_ID', /^[1-9][0-9]*$/);
 const attempt = required('GITHUB_RUN_ATTEMPT', /^[1-9][0-9]*$/);
-const workflow = required('GITHUB_WORKFLOW_REF', /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/forbidden-commit-trailers\.yml@refs\/heads\/[A-Za-z0-9._/-]+$/);
+const workflow = required('GITHUB_WORKFLOW_REF', /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/forbidden-commit-trailers\.yml@(?:refs\/heads\/[A-Za-z0-9._/-]+|refs\/pull\/[1-9][0-9]*\/(?:merge|head))$/);
 if (!workflow.startsWith(`${repo}/`)) throw new Error('workflow repository does not match check repository');
+// pull_request runs this workflow at refs/pull/<n>/merge (or /head). Bind that
+// number to the event PR so a workflow ref from another pull request is refused.
+const workflowPull = /@refs\/pull\/([1-9][0-9]*)\/(?:merge|head)$/.exec(workflow);
+if (workflowPull && workflowPull[1] !== prNumber) throw new Error('workflow pull request does not match event pull request');
 const external = `${workflow}:${runId}:${attempt}`;
 const details = `https://github.com/${repo}/actions/runs/${runId}/attempts/${attempt}`;
 function api(method: string, endpoint: string, body: unknown): Record<string, any> {

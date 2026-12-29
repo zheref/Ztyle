@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 type Result = { title: string; summary: string };
@@ -103,6 +103,11 @@ function main(): void {
   const { NEN, REPO, PR, RUN_ID, EVENT_HEAD, GITHUB_OUTPUT } = process.env;
   if (!NEN || !REPO || !PR || !RUN_ID || !EVENT_HEAD || !GITHUB_OUTPUT || !SHA.test(EVENT_HEAD)) {
     throw new Error("readiness CI requires NEN, REPO, PR, RUN_ID, EVENT_HEAD, and GITHUB_OUTPUT");
+  }
+  // pull_request checks out the PR head at the workspace root. The verdict
+  // reader must keep running from the trusted base checkout, never from that tree.
+  if (!process.argv[1] || !realpathSync(resolve(process.argv[1])).split(sep).includes(".trusted")) {
+    throw new Error("readiness CI must run from the trusted base checkout");
   }
   const args = ["pr", "ready", PR, "--gh-repo", REPO, "--json", "--gates",
     resolve(".trusted/nen/gates.json"), "--exclude-run", RUN_ID,
