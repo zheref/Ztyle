@@ -23,15 +23,19 @@ const scenarios=[
  ['no-token','no token for the data fetch: completes failure',{exit:1,end:'failure'}],
  ['invalid-env','malformed pull request number: refused before any write',{exit:1,calls:0}],
  ['wrong-workflow','workflow ref belongs to another repository: refused before any write',{exit:1,calls:0}],
+ ['heads-ref','legacy pull_request_target workflow ref on a branch is still accepted',{exit:0,calls:2,end:'success'}],
+ ['pull-head','pull_request workflow ref on refs/pull/<n>/head is accepted for this PR',{exit:0,calls:2,end:'success'}],
+ ['pull-mismatch','workflow ref names a different pull request: refused before any write',{exit:1,calls:0}],
+ ['tag-ref','workflow ref on a tag is refused before any write',{exit:1,calls:0}],
 ];
 test('trusted trailer publisher verifies provenance and fails closed on every external boundary',async t=>{
  const fixture=fs.mkdtempSync(path.join(os.tmpdir(),'ztyle-trailer-ci-'));
  const root=path.resolve(__dirname,'..'),log=path.join(fixture,'calls.jsonl');
- const env={GH_TOKEN:'synthetic-test-token',GITHUB_TOKEN:'synthetic-test-token',GITHUB_REPOSITORY:'fixture/wardrobe',HEAD_SHA:'a'.repeat(40),BASE_SHA:'b'.repeat(40),PR_NUMBER:'1',GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/heads/main',TEST_TRAILER_LOG:log};
+ const env={GH_TOKEN:'synthetic-test-token',GITHUB_TOKEN:'synthetic-test-token',GITHUB_REPOSITORY:'fixture/wardrobe',HEAD_SHA:'a'.repeat(40),BASE_SHA:'b'.repeat(40),PR_NUMBER:'1',GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/pull/1/merge',TEST_TRAILER_LOG:log};
  try {
   for(const [scenario,title,want] of scenarios) await t.test(title,()=>{
    fs.writeFileSync(log,'');
-   const extra=scenario==='no-token'?{GH_TOKEN:''}:scenario==='invalid-env'?{PR_NUMBER:'../x'}:scenario==='wrong-workflow'?{GITHUB_WORKFLOW_REF:'other/repo/.github/workflows/forbidden-commit-trailers.yml@refs/heads/main'}:{};
+   const extra=scenario==='no-token'?{GH_TOKEN:''}:scenario==='invalid-env'?{PR_NUMBER:'../x'}:scenario==='wrong-workflow'?{GITHUB_WORKFLOW_REF:'other/repo/.github/workflows/forbidden-commit-trailers.yml@refs/pull/1/merge'}:scenario==='heads-ref'?{GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/heads/main'}:scenario==='pull-head'?{GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/pull/1/head'}:scenario==='pull-mismatch'?{GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/pull/2/merge'}:scenario==='tag-ref'?{GITHUB_WORKFLOW_REF:'fixture/wardrobe/.github/workflows/forbidden-commit-trailers.yml@refs/tags/v1'}:{};
    const run=spawnSync(process.execPath,['--import',path.join(__dirname,'fixtures/trailer-ci/hooks.mjs'),path.join(root,'scripts/consumer_trailer_ci.mts'),fixture],{encoding:'utf8',env:{...process.env,...env,...extra,TEST_TRAILER_SCENARIO:scenario},timeout:15000});
    assert.equal(run.status,want.exit,scenario+': '+run.stderr);
    const calls=fs.readFileSync(log,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);

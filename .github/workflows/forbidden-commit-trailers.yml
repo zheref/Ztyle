@@ -1,15 +1,26 @@
 # RENDERED BY hatsu:tenkai from templates/forbidden-commit-trailers.yml
 # Reader provenance: Hatsu v0.142.0, commit 16ff11b07b69305cf6a420972ca3d3926b44be67.
-# The trusted base publisher fetches PR objects into a bare store; no PR files are checked out.
+# The trusted base publisher fetches PR objects into a bare store; no PR files are checked out
+# except, on the migration pull request only, this revision's publisher script.
+#
+# Consumer migration (ZTYLE-ZT14): GitHub blocked pull_request_target on public
+# repositories by default, so this workflow now triggers on pull_request. The
+# job still checks out the base policy and runs the base publisher. pull_request
+# workflow refs are refs/pull/<number>/merge; the publisher that understands
+# those refs lands with this change. Until that publisher is on the base, this
+# one migration run uses the head publisher against the base trailer policy.
+# Later pull requests run the base publisher and fail closed. Fork heads are
+# refused: a public fork must not receive a write token or execute untrusted
+# publisher code. Tenkai drift diagnosis should treat pull_request as the
+# intended trigger for this public consumer until the template is re-rendered.
 name: forbidden-commit-trailers
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
-  checks: write
 
 concurrency:
   group: forbidden-commit-trailers-${{ github.event.pull_request.number }}
@@ -19,8 +30,19 @@ jobs:
   trailer-policy-runner:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
     steps:
+      - name: Refuse fork pull requests
+        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        shell: bash
+        run: |
+          echo "::error::Fork pull requests cannot run the trusted trailer publisher. The check fails closed."
+          exit 1
+
       - name: Checkout exact base policy
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -28,17 +50,47 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Checkout pull request head publisher for the migration bootstrap
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: .head
+          persist-credentials: false
+
       - name: Set up trusted TypeScript runtime
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
 
       - name: Check and publish verdict on the exact PR head
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: node .base/scripts/consumer_trailer_ci.mts "$PWD"
+        run: |
+          set -euo pipefail
+          base_workflow=.base/.github/workflows/forbidden-commit-trailers.yml
+          publisher=.base/scripts/consumer_trailer_ci.mts
+          if [ ! -f "$publisher" ] || [ ! -f "$base_workflow" ]; then
+            echo "::error::Trusted base trailer policy is missing."
+            exit 1
+          fi
+          # The base publisher on main still requires refs/heads/. This
+          # pull_request run presents refs/pull/<n>/merge, so the first
+          # migration uses the head publisher while still reading policy from
+          # .base. After that publisher is on the base, later PRs stay on it.
+          if grep -Eq '^[[:space:]]*pull_request_target:' "$base_workflow"; then
+            echo "::notice::Base still uses pull_request_target; running this revision's publisher against the base trailer policy."
+            publisher=.head/scripts/consumer_trailer_ci.mts
+            if [ ! -f "$publisher" ]; then
+              echo "::error::Migration publisher is missing from the pull request head."
+              exit 1
+            fi
+          fi
+          node "$publisher" "$PWD"

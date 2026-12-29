@@ -5,6 +5,10 @@
 # the runner label. Re-run `hatsu:tenkai` to bring it current; hand-edits are
 # reported as drift by `scripts/tenkai_adopt.sh diagnose` and overwritten by
 # `apply`, which is what makes re-adoption safe rather than destructive.
+# ZTYLE-ZT14 is the exception that keeps this public consumer startable after
+# GitHub blocked pull_request_target: the trigger is pull_request, trusted
+# scripts still come from the base SHA, and a later tenkai re-render should
+# keep that public-repository trigger rather than restoring pull_request_target.
 #
 #   rendered for : zheref/Ztyle
 #   runs-on      : ubuntu-latest
@@ -23,32 +27,37 @@
 #
 # THE GUARD PREDICATE IS UNCHANGED IN SHAPE. It is still the two-limb
 # same-repository test: this repository AND a head that is not a fork. The fork
-# limb is what keeps a `pull_request_target` credential away from code the PR
-# controls, and substituting the slug does not weaken it — a rendered slug that
-# is wrong fails CLOSED (the job is skipped), and the diagnosis is what turns
-# that closed failure into a visible one. ONE expression has to remain valid for
-# BOTH admitted events, which is why the guard is a single byte-compared
-# predicate rather than one condition per trigger.
+# limb is what keeps a write credential away from code the PR controls, and
+# substituting the slug does not weaken it — a rendered slug that is wrong fails
+# CLOSED (the job is skipped), and the diagnosis is what turns that closed
+# failure into a visible one. ONE expression has to remain valid for BOTH
+# admitted events, which is why the guard is a single byte-compared predicate
+# rather than one condition per trigger. Fork heads fail the job instead of
+# skipping it, so a public fork cannot look like a silent green check.
 #
 # THE TRIGGER SET IS TWO EVENTS, AND IT IS CLOSED. The admitted set lives in one
 # place — `scripts/workflow_runner_policy_check.rb`'s ALLOWED_TRIGGERS — and
-# widening it is a maintainer ruling, not a template variation. Do not reduce
-# this to `pull_request_target` alone: the verdict would then be computed at push
-# time while the checks are still pending and never recomputed, so the `ready`
-# transition would essentially never be published. And do not add a third:
+# widening it is a maintainer ruling, not a template variation. Consumer
+# migration (ZTYLE-ZT14): GitHub blocked `pull_request_target` on public
+# repositories by default, so this public consumer now uses `pull_request`
+# plus `pull_request_review`. Do not reduce this to `pull_request` alone: the
+# verdict would then be computed at push time while the checks are still
+# pending and never recomputed, so the `ready` transition would essentially
+# never be published. And do not add a third:
 # `pull_request_review_thread` in particular WAS TRIED AND REMOVED, because it is
 # a webhook event and NOT a supported Actions trigger — a workflow naming it
 # cannot register at all. `check_suite` is refused for a different reason: its
 # payload carries no `github.event.pull_request` (only `check_suite.pull_requests[]`),
 # so it would need a second and weaker guard, and it fires for forks.
-# `tenkai_adopt.sh` reports a rendered workflow whose trigger set is not exactly
-# these two as DRIFT, in both directions.
+# Tenkai drift diagnosis should treat `pull_request` + `pull_request_review` as
+# the intended trigger set for this public consumer until the template is
+# re-rendered.
 #
 # `actions/checkout` IS PINNED BY COMMIT SHA, its EXACT tag as a trailing
-# comment (`# v7.0.1`, never the moving `v7` alias). This is a privileged
-# `pull_request_target` job holding a base-repository credential, and a
-# consumer that requires actions pinned to a full-length commit SHA (a
-# consumer repository's PR #98) would otherwise see its readiness check
+# comment (`# v7.0.1`, never the moving `v7` alias). This job still publishes a
+# check with `checks: write` and still loads the verdict reader from the base
+# SHA, and a consumer that requires actions pinned to a full-length commit SHA
+# (a consumer repository's PR #98) would otherwise see its readiness check
 # refused on the next event. A hand pin in a rendering is drift by this
 # file's own rule -- it is
 # re-rendered, never edited -- so the pin lives here: `tenkai_adopt.sh diagnose`
@@ -74,10 +83,10 @@
 # WHY A CHECK RUN AND NOT A LABEL OR A TITLE.
 #   * A LABEL needs `pull-requests: write`. `scripts/workflow_runner_policy_check.rb`
 #     refuses any workflow permission other than `checks: write` — deliberately,
-#     because a `pull_request_target` job holds a credential the PR's own head
-#     must never reach. Relaxing that to hang a label is a real widening of this
-#     repository's CI trust boundary, and that is the maintainer's call (G4), not
-#     a side effect of wanting a nicer signal.
+#     because this job holds a credential the PR's own head must never reach.
+#     Relaxing that to hang a label is a real widening of this repository's CI
+#     trust boundary, and that is the maintainer's call (G4), not a side effect
+#     of wanting a nicer signal.
 #   * A TITLE PREFIX was what the maintainer originally asked for, and it is the
 #     one option this job deliberately does not take. The title is authored
 #     content: `hatsu:shibari` composes it as a Conventional-Commits subject and
@@ -126,13 +135,14 @@
 # stale until something else happens.
 #
 # Hardening is inherited from `plugin-bump-check.yml` unchanged. On
-# `pull_request_target`, the event that runs the base branch's copy of this
-# file: the guard code and the nen pin come from the trusted workflow revision,
-# never from the PR (on `pull_request_review` GitHub runs the file from the PR's
-# merge ref, so these guarantees hold there once the change is merged);
-# both checkouts set `persist-credentials: false`; the job is same-repository
-# only; and the pinned ref reaches the shell through `env`, never through a
-# `${{ }}` expansion inside a `run:` block.
+# `pull_request` GitHub runs this file from the PR merge ref, so the YAML itself
+# is no longer taken from the base branch. The guard code, nen pin and verdict
+# reader still come from `github.event.pull_request.base.sha`, never from the
+# PR head; both checkouts set `persist-credentials: false`; the privileged
+# steps are same-repository only; fork heads fail closed; and the pinned ref
+# reaches the shell through `env`, never through a `${{ }}` expansion inside a
+# `run:` block. The readiness verdict reader on this first migration still
+# comes from the existing base; later pull requests keep that trusted path.
 #
 # ENFORCEMENT POSTURE: ADVISORY. This check is not listed in any
 # ruleset and must not be made required — it is `success` on every PR by
@@ -145,7 +155,7 @@ on:
   # cannot register. GitHub's own event reference lists `pull_request_review` and
   # `pull_request_review_comment` and not that one. Caught by the automated
   # reviewer on #78 and confirmed against the documentation.
-  pull_request_target:
+  pull_request:
     # `review_requested` / `review_request_removed` are inputs to CON-32(b) in
     # their own right: `nen pr ready` distinguishes a round that is IN FLIGHT
     # from one that is OWED, so adding or removing a reviewer changes the answer.
@@ -160,37 +170,47 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  checks: write
   contents: read
-  pull-requests: read
-  # REQUIRED, not defensive. `nen pr ready` follows the rollup's own
-  # `checkSuite.workflowRun` sub-field, and `checks:read` alone does not reach it
-  # -- claude/skills/pr-state/SKILL.md 3 documents the exact failure: the verb
-  # answers `unevaluated: the check rollup could not be read`, which this job
-  # would then publish as a green-but-undetermined check.
-  actions: read
 
 jobs:
   readiness:
-    if: ${{ github.repository == 'zheref/Ztyle' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false }}
+    if: ${{ github.repository == 'zheref/Ztyle' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: read
+      # REQUIRED, not defensive. `nen pr ready` follows the rollup's own
+      # `checkSuite.workflowRun` sub-field, and `checks:read` alone does not reach it
+      # -- claude/skills/pr-state/SKILL.md 3 documents the exact failure: the verb
+      # answers `unevaluated: the check rollup could not be read`, which this job
+      # would then publish as a green-but-undetermined check.
+      actions: read
     steps:
+      - name: Refuse fork pull requests
+        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        shell: bash
+        run: |
+          echo "::error::Fork pull requests cannot run the trusted readiness publisher. The check fails closed."
+          exit 1
+
       - name: Checkout PR head (data only — nothing from here is executed)
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Checkout guard code from the trusted workflow revision
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         # `github.event.pull_request.base.sha`, NOT `github.sha`. On
-        # `pull_request_target` those agree, but on `pull_request_review`
-        # `github.sha` is the LAST MERGE COMMIT ON THE PR BRANCH -- PR-controlled
-        # content. Checking that out here would load the policy guard, the
-        # dependency pin and the gates file from the pull request and then run
-        # them with GH_TOKEN, which is the whole trust boundary inverted. The
-        # base SHA is a commit on the base branch on every event this workflow
-        # subscribes to.
+        # `pull_request` and `pull_request_review`, `github.sha` is the merge
+        # commit -- PR-controlled content. Checking that out here would load
+        # the policy guard, the dependency pin and the gates file from the
+        # pull request and then run them with GH_TOKEN, which is the whole
+        # trust boundary inverted. The base SHA is a commit on the base branch
+        # on every event this workflow subscribes to.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -198,6 +218,7 @@ jobs:
           persist-credentials: false
 
       - name: Enforce workflow runner policy from trusted workflow revision
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           TENKAI_GUARD_REQUIRED: false
         shell: bash
@@ -213,6 +234,7 @@ jobs:
           fi
 
       - name: Read the pinned nen ref from trusted nen/contract.json
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         # Identical in intent and in shape to surface-mirror-check.yml's own pin
         # step: the trusted contract is the single source of truth for the nen
         # dependency, and the value is shape-checked before it reaches a URL.
@@ -252,6 +274,7 @@ jobs:
           echo "pinned nen ref: $ref"
 
       - name: Bootstrap nen at the trusted pinned ref (checksum-verified, two steps, never a pipe)
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         id: nen
         env:
           PINNED_REF: ${{ steps.pin.outputs.ref }}
@@ -267,6 +290,7 @@ jobs:
           echo "nen: $("$bin" --version) at $bin"
 
       - name: Readiness verdict
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         # The trusted base checkout supplies this TypeScript reader. It invokes
         # pinned Nen once with --json, validates the exact six-row contract and
         # event head, and writes the JSON verdict to GITHUB_OUTPUT. The PR head
@@ -300,7 +324,7 @@ jobs:
         # verdict's own title. Always `success`: the verdict is the title, never
         # the conclusion, so this check can never be the red check that makes
         # CON-32(a) unsatisfiable.
-        if: ${{ always() }}
+        if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
