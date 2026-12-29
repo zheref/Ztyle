@@ -57,10 +57,24 @@ function outfitOptions(looks, look, variant = look.variant) {
 // The first/second/third/fourth occurrence of each weekday is defined by the source matrix.
 const matrix = require("./matrix.json");
 const calendarAdditions = require("./calendar-additions.json");
-function rotationForDate(date, rows = matrix) {
-  // Explicit user choices fill individual dates without changing the Drive rotation.
-  const addition = rows === matrix && calendarAdditions.find((row) => row.date === date);
-  if (addition) return addition;
+// Days 29–31 sit past the sheet's fourth occurrence, so they reuse the dated character additions.
+const MONTH_END_ROTATIONS = {
+  29: "addition-itachi",
+  30: "addition-david",
+  31: "addition-soshiro",
+};
+function rotationForDate(date, rows = matrix, additions = calendarAdditions) {
+  // Exact dated entries keep priority. Recurring month-end defaults and dated
+  // additions apply only to the Drive matrix, never to a custom row set.
+  if (rows === matrix) {
+    const addition = additions.find((row) => row.date === date);
+    if (addition) return addition;
+    const rotationId = MONTH_END_ROTATIONS[Number(String(date).slice(8, 10))];
+    if (rotationId) {
+      const recurring = additions.find((row) => row.rotationId === rotationId);
+      if (recurring) return recurring;
+    }
+  }
   const d = new Date(date + "T12:00:00");
   const day = [
     "Sunday",

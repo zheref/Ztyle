@@ -104,7 +104,7 @@ test("dates use nth occurrence of a weekday rather than calendar row", () => {
     "Sung JinWoo (Solo Leveling)",
   );
   assert.equal(p.rotationForDate("2026-10-01").name, "Megumi (JJK)");
-  assert.equal(p.rotationForDate("2026-11-29"), undefined);
+  assert.equal(p.rotationForDate("2026-11-29").rotationId, "addition-itachi");
 });
 test("each of the 28 source inspirations has cold, warm and gym formulas", () => {
   const matrix = require("../src/domain/matrix.json");

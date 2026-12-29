@@ -40,13 +40,12 @@ export async function plannerFlows(tab) {
   await tab.playwright.getByLabel('ADD TO YOUR ROTATION').fill('2026-10-30');
   await button(tab,'Remove saved assignment for this date').click();
   await goToMonth(tab,'November 2026');
-  await tab.playwright.getByRole('button',{name:'Choose outfit for Sunday, November 29',exact:true}).click();
-  assert(await tab.playwright.getByRole('heading',{name:'Make this day yours.',exact:true}).isVisible(),'Missing open-day picker');
-  await tab.playwright.locator('.date-look-picker button').first().click();
+  await tab.playwright.getByRole('button',{name:/^Edit Sunday, November 29: Itachi Uchiha/}).click();
+  assert(await tab.playwright.getByRole('heading',{name:'The outfit formula',exact:true}).isVisible(),'Missing November 29 Itachi look');
   await button(tab,'Wear this look').click();
   await button(tab,'Today').click();
   await tab.playwright.locator('.planner-toolbar select').first().selectOption('warm');
   await tab.playwright.getByLabel('Automatic outfit option').selectOption('mix');
   await button(tab,'Plan month').click();
-  return ['day/week/month planning and navigation','manual assignment and removal','weekly swap','fifth-occurrence picker','all option preferences'];
+  return ['day/week/month planning and navigation','manual assignment and removal','weekly swap','month-end Itachi default','all option preferences'];
 }
